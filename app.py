@@ -63,6 +63,23 @@ if "four_pillars_text" not in st.session_state:
     st.session_state.four_pillars_text = None
 if "api_key" not in st.session_state:
     st.session_state.api_key = ENV_GEMINI_API_KEY
+# 夢占い用 Session State
+if "dream_step" not in st.session_state:
+    st.session_state.dream_step = 0
+if "dream_content" not in st.session_state:
+    st.session_state.dream_content = ""
+if "dream_emotion" not in st.session_state:
+    st.session_state.dream_emotion = ""
+if "dream_wake_mood" not in st.session_state:
+    st.session_state.dream_wake_mood = ""
+if "dream_keyword" not in st.session_state:
+    st.session_state.dream_keyword = ""
+if "dream_association" not in st.session_state:
+    st.session_state.dream_association = ""
+if "dream_reality" not in st.session_state:
+    st.session_state.dream_reality = ""
+if "dream_result_text" not in st.session_state:
+    st.session_state.dream_result_text = None
 
 def get_api_key():
     return st.session_state.api_key if st.session_state.api_key else ENV_GEMINI_API_KEY
@@ -1151,6 +1168,12 @@ if st.session_state.mode is None:
         if st.button("🧭 本日の吉方位🧭", type="secondary", use_container_width=True):
             st.session_state.mode = "direction_only"; st.rerun()
 
+    if st.button("🌙 ユング夢占い（対話型）🌙", type="secondary", use_container_width=True):
+        st.session_state.mode = "dream_only"
+        st.session_state.dream_step = 0
+        st.session_state.dream_result_text = None
+        st.rerun()
+
 # ------------------------------------------
 # 🖼 モード1: アイコン診断
 # ------------------------------------------
@@ -1869,6 +1892,209 @@ elif st.session_state.mode == "four_pillars":
                 <div class="glass-card-box">
                     <div style="color:#FFFFFF; font-size:0.98rem; line-height:1.7; font-weight:600;">{line_colored}</div>
                 </div>
-
                 """, unsafe_allow_html=True)
 
+# ------------------------------------------
+# 🌙 モード5: ユング心理学・対話型夢占い
+# ------------------------------------------
+elif st.session_state.mode == "dream_only":
+    st.markdown('<div class="omikuji-heading">🌙 ユング夢占い（対話型） 🌙</div>', unsafe_allow_html=True)
+    if st.button("⬅️ 最初に戻る", use_container_width=True):
+        st.session_state.mode = None
+        st.session_state.dream_step = 0
+        st.session_state.dream_content = ""
+        st.session_state.dream_emotion = ""
+        st.session_state.dream_wake_mood = ""
+        st.session_state.dream_keyword = ""
+        st.session_state.dream_association = ""
+        st.session_state.dream_reality = ""
+        st.session_state.dream_result_text = None
+        st.rerun()
+
+    # Step 1: 夢の内容（自由記述）
+    with st.chat_message("assistant", avatar="🐈‍⬛"):
+        st.write("こんにちは。どんな夢を見ましたか？断片的でも大丈夫なので、覚えている範囲で教えてくださいね。")
+
+    if st.session_state.dream_step == 0:
+        dream_input = st.text_area("夢の内容を入力してください", placeholder="例：暗い森の中で黒猫を追いかけていた、古い家の地下室に降りた など", label_visibility="collapsed")
+        if st.button("次へ進む ➔", type="primary", use_container_width=True):
+            if not dream_input.strip():
+                st.warning("覚えている範囲で一言だけでも入力してください。")
+            else:
+                st.session_state.dream_content = dream_input.strip()
+                active_key = get_api_key()
+                extracted_kw = "夢のシンボル"
+                if active_key:
+                    try:
+                        client = genai.Client(api_key=active_key)
+                        kw_res = client.models.generate_content(
+                            model=GEMINI_MODEL_NAME,
+                            contents=f"以下の夢の文章から、ユング心理学で象徴として最も印象的な「名詞（人物・生き物・場所・モノ）」を1つだけ抽出して単語のみ返してください。句読点や説明は一切不要です。\n\n夢の内容: {dream_input.strip()}"
+                        )
+                        kw_text = kw_res.text.strip().replace("「", "").replace("」", "").replace("。", "")
+                        if kw_text and len(kw_text) <= 15:
+                            extracted_kw = kw_text
+                    except Exception:
+                        pass
+                st.session_state.dream_keyword = extracted_kw
+                st.session_state.dream_step = 1
+                st.rerun()
+    else:
+        with st.chat_message("user", avatar="👤"):
+            st.write(st.session_state.dream_content)
+
+    # Step 2: 夢の中の感情＆目覚めた時の気分（タップ選択）
+    if st.session_state.dream_step >= 1:
+        with st.chat_message("assistant", avatar="🐈‍⬛"):
+            st.write("教えていただきありがとうございます。その夢の中にいる間、どんな気持ちが一番強かったですか？")
+
+        if st.session_state.dream_step == 1:
+            emotions = [
+                "😰 不安・焦り / 怖い",
+                "😌 安心・穏やか",
+                "🤔 不思議・混乱",
+                "😢 悲しい・切ない",
+                "😠 怒り・イライラ",
+                "✨ ワクワク・楽しい",
+                "😶 特に感情はなかった"
+            ]
+            cols_em = st.columns(2)
+            for idx, em in enumerate(emotions):
+                if cols_em[idx % 2].button(em, use_container_width=True, key=f"em_{idx}"):
+                    st.session_state.dream_emotion = em
+                    st.session_state.dream_step = 2
+                    st.rerun()
+        else:
+            with st.chat_message("user", avatar="👤"):
+                st.write(st.session_state.dream_emotion)
+
+    # Step 3: ユング流「個人的な連想（拡充法）」
+    if st.session_state.dream_step >= 2:
+        kw = st.session_state.dream_keyword or "夢のシンボル"
+        with st.chat_message("assistant", avatar="🐈‍⬛"):
+            st.write(f"夢に出てきた「{kw}」について少しお聞きしますね。現実のあなたにとって、どんなイメージがありますか？")
+
+        if st.session_state.dream_step == 2:
+            wake_mood = st.radio("目覚めた時の気分（任意）", ["スッキリ", "重たい・モヤモヤ", "夢の中と同じ"], horizontal=True, key="wake_mood_radio")
+            st.session_state.dream_wake_mood = wake_mood
+
+            assoc_options = ["親しみやすい・好き", "ちょっと怖い・不気味", "神秘的・特別", "よく分からない"]
+            cols_as = st.columns(2)
+            for idx, ao in enumerate(assoc_options):
+                if cols_as[idx % 2].button(ao, use_container_width=True, key=f"ao_{idx}"):
+                    st.session_state.dream_association = ao
+                    st.session_state.dream_step = 3
+                    st.rerun()
+
+            custom_assoc = st.text_input("自分の言葉で入力する場合（任意）", placeholder="例：昔飼っていた猫を思い出す など", key="custom_assoc_input")
+            col_as1, col_as2 = st.columns(2)
+            with col_as1:
+                if st.button("この連想で次へ ➔", type="primary", use_container_width=True):
+                    st.session_state.dream_association = custom_assoc.strip() if custom_assoc.strip() else "特になし"
+                    st.session_state.dream_step = 3
+                    st.rerun()
+            with col_as2:
+                if st.button("スキップして次へ", use_container_width=True):
+                    st.session_state.dream_association = "スキップ"
+                    st.session_state.dream_step = 3
+                    st.rerun()
+        else:
+            with st.chat_message("user", avatar="👤"):
+                st.write(f"連想：{st.session_state.dream_association}（目覚め：{st.session_state.dream_wake_mood}）")
+
+    # Step 4: 現実との繋がり（補償作用）
+    if st.session_state.dream_step >= 3:
+        with st.chat_message("assistant", avatar="🐈‍⬛"):
+            st.write("最後にひとつだけ。最近、現実の生活で気になっていることや、心の中で引っかかっていることはありますか？")
+
+        if st.session_state.dream_step == 3:
+            reality_options = [
+                "💼 仕事・役割のこと",
+                "🤝 人間関係",
+                "💭 将来や自分の変化",
+                "🔋 疲れ・ストレス",
+                "特にない / 教えたくない（スキップ）"
+            ]
+            for idx, ro in enumerate(reality_options):
+                if st.button(ro, use_container_width=True, key=f"ro_{idx}"):
+                    st.session_state.dream_reality = ro
+                    st.session_state.dream_step = 4
+                    st.rerun()
+        else:
+            with st.chat_message("user", avatar="👤"):
+                st.write(st.session_state.dream_reality)
+
+    # Step 5: ユング風夢占い結果の生成・表示
+    if st.session_state.dream_step == 4:
+        with st.chat_message("assistant", avatar="🐈‍⬛"):
+            st.write("ありがとうございます。あなたの無意識が今どんなメッセージを送ろうとしているか、ユング心理学の視点から読み解いています……")
+
+        if st.session_state.dream_result_text is None:
+            active_key = get_api_key()
+            if not active_key:
+                st.error(".env ファイルに GEMINI_API_KEY を設定するか、API Key を確認してください。")
+            else:
+                try:
+                    with st.spinner("深層心理と元型（アーキタイプ）を分析中..."):
+                        dream_prompt = f"""
+あなたはカール・グスタフ・ユングの分析心理学に精通した、知的で温かい夢分析士（黒猫の陰陽心理鑑定士）です。
+以下の対話で得られた情報をもとに、画一的な夢辞典ではなく「ユング心理学（補償作用、シャドウ、アニマ/アニムス、ペルソナ、元型、拡充法）」の視点から深く丁寧な夢占いの鑑定を行ってください。
+※文章中で太字（**）などのマークダウン装飾記号は絶対に使わないでください。
+
+【相談者の入力情報】
+- 夢の内容: {st.session_state.dream_content}
+- 夢の中の感情: {st.session_state.dream_emotion}
+- 目覚めた時の気分: {st.session_state.dream_wake_mood}
+- 印象的なシンボル: {st.session_state.dream_keyword}
+- シンボルに対する個人的な連想（拡充法）: {st.session_state.dream_association}
+- 最近現実で気になっていること: {st.session_state.dream_reality}
+
+【出力フォーマット】
+■ 夢の核心メッセージ（タイトル）
+（この夢が無意識から送っている一番大切なメッセージを、短く印象的な一文で表現）
+
+■ 登場シンボル「{st.session_state.dream_keyword}」のユング的解釈
+（相談者自身の「個人的な連想」を必ず尊重しつつ、シャドウ・元型などの概念を噛み砕いてわかりやすく解説）
+
+■ 感情と無意識の「補償作用」
+（夢の中の感情と現実の悩みから、心がどのようなバランスを取ろうとしているのかを読み解く）
+
+■ 現実を歩むための小さなヒント
+（今日から無理なくできる、心の統合に向けた温かいアクションアドバイス）
+"""
+                        client = genai.Client(api_key=active_key)
+                        res = client.models.generate_content(
+                            model=GEMINI_MODEL_NAME,
+                            contents=dream_prompt
+                        )
+                        st.session_state.dream_result_text = res.text
+                except Exception as e:
+                    st.error(f"夢占いの生成中にエラーが発生しました: {e}")
+
+        if st.session_state.dream_result_text:
+            lines_dr = [re.sub(r'\*+', '', l).strip() for l in st.session_state.dream_result_text.split('\n') if l.strip()]
+            for line in lines_dr:
+                if line.startswith("■ "):
+                    st.markdown(f"""
+                    <div style="color:#FFD700; font-size:1.15rem; font-weight:bold; margin-top:1.4rem; margin-bottom:0.5rem; border-bottom:1px solid #FFD700; padding-bottom:0.3rem;">
+                        {line}
+                    </div>
+                    """, unsafe_allow_html=True)
+                else:
+                    st.markdown(f"""
+                    <div class="glass-card-box">
+                        <div style="color:#FFFFFF; font-size:0.98rem; line-height:1.7; font-weight:600;">{line}</div>
+                    </div>
+                    """, unsafe_allow_html=True)
+
+            st.write("")
+            if st.button("🔄 別の夢を占う", use_container_width=True):
+                st.session_state.dream_step = 0
+                st.session_state.dream_content = ""
+                st.session_state.dream_emotion = ""
+                st.session_state.dream_wake_mood = ""
+                st.session_state.dream_keyword = ""
+                st.session_state.dream_association = ""
+                st.session_state.dream_reality = ""
+                st.session_state.dream_result_text = None
+                st.rerun()
