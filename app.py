@@ -440,8 +440,8 @@ st.markdown('<meta name="google" content="notranslate">', unsafe_allow_html=True
 st.markdown("""
 <div class="hero-header notranslate">
     <div class="hero-badge">✨ AI陰陽心理鑑定 ✨</div>
-    <div class="main-title-text">アイコン個性診断<br>＆ 開運鑑定</div>
-    <div class="subtitle-text">✨アイコンから『個性と深層心理』を紐解き、開運アドバイスをお届けします✨</div>
+    <div class="main-title-text">陰陽個性診断<br>＆ 開運鑑定</div>
+    <div class="subtitle-text">✨『個性と深層心理』を紐解き、開運アドバイスをお届けします✨</div>
 </div>
 """, unsafe_allow_html=True)
 
@@ -1144,9 +1144,6 @@ def elem_to_romaji(elem):
 # 4. モード選択 & メインコンテンツ
 # ==========================================
 if st.session_state.mode is None:
-    # トップページの広告配置
-    render_a8_ad()
-
     st.markdown('<div class="choice-title">✨ どの鑑定にするニャ？ ✨</div>', unsafe_allow_html=True)
     render_video("cat_video.mp4")
 
@@ -1173,6 +1170,9 @@ if st.session_state.mode is None:
         st.session_state.dream_step = 0
         st.session_state.dream_result_text = None
         st.rerun()
+
+    # トップページの広告配置（一番下）
+    render_a8_ad()
 
 # ------------------------------------------
 # 🖼 モード1: アイコン診断
